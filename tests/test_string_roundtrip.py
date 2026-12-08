@@ -1,7 +1,7 @@
 # Copyright 2025 Softwell S.r.l. - Licensed under Apache License 2.0
-"""Contract tests for top-level strings on the JSON transport (issue #43).
+"""Contract tests for top-level strings on JSON and XML (issues #43 and #73).
 
-A top-level string is JSON-quoted before the transport wrapping, so a string
+JSON quoting and the XML text suffix protect literal strings, so a string
 and the value it spells never encode to the same text. The last class drives
 the JavaScript client through node so the two wires are checked against each
 other, not only against themselves.
@@ -32,8 +32,29 @@ STRINGS = [
     "àè",
 ]
 NON_STRINGS = [42, 1.5, True, False, None, [1, 2], {"a": 1}, ["42", "true"], {"code": "42"}]
-TRANSPORTS = [None, "json"]
+TRANSPORTS = [None, "json", "xml"]
 JS_SRC = Path(__file__).resolve().parents[1] / "js" / "src" / "index.js"
+
+
+@pytest.mark.parametrize("wire, value", [
+    ("::NN", None), ("::NN::T", "::NN"), ("::NN::T::T", "::NN::T"),
+    ("42::T", "42"), ("null::T", "null"), ("", ""),
+])
+def test_xml_decodes_one_type_suffix(wire, value):
+    assert from_tytx(f"<tytx_root>{wire}</tytx_root>", "xml") == value
+    item = from_tytx(f'<item a="{wire}">{wire}</item>', "xml")["item"]
+    assert item == {"attrs": {"a": value}, "value": value}
+
+
+def test_xml_empty_and_typed_values():
+    assert from_tytx("<item/>", "xml")["item"]["value"] == ""
+    for value, text in [(None, "::NN"), ("::NN", "::NN::T"), ("::NN::T", "::NN::T::T")]:
+        item = {"item": {"attrs": {"a": value}, "value": value}}
+        xml = to_tytx(item, "xml")
+        assert f'<item a="{text}">{text}</item>' in xml
+        assert from_tytx(xml, "xml") == item
+        assert f"<tytx_root>{text}</tytx_root>" in to_tytx(value, "xml")
+    assert "<item />" in to_tytx({"item": {"value": ""}}, "xml")
 
 
 class TestTopLevelString:
@@ -49,6 +70,12 @@ class TestTopLevelString:
     @pytest.mark.parametrize("transport", TRANSPORTS)
     def test_string_and_number_encode_differently(self, transport):
         assert to_tytx("42", transport) != to_tytx(42, transport)
+
+
+def test_xml_escaped_literal_marker():
+    text = "a & <b>\r\n::NN"
+    for value in (text, {"item": {"attrs": {"a": text}, "value": text}}):
+        assert from_tytx(to_tytx(value, "xml"), "xml") == value
 
 
 class TestNonStringUnchanged:

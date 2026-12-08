@@ -10985,12 +10985,18 @@ var TYTX = (() => {
     const itemData = item[keys[0]];
     return itemData !== null && typeof itemData === "object" && "value" in itemData;
   }
+  function xmlText(value, attribute = false) {
+    if (typeof value === "string" && value.includes("::")) {
+      return value + "::T";
+    }
+    return toTytx(value, null, { _forceSuffix: attribute || value === null });
+  }
   function _serializeElement(doc, tag2, data) {
     const element = doc.createElement(tag2);
     const attrs = data.attrs || {};
     const value = data.value;
     for (const [attrName, attrValue] of Object.entries(attrs)) {
-      element.setAttribute(attrName, toTytx(attrValue, null, { _forceSuffix: true }));
+      element.setAttribute(attrName, xmlText(attrValue, true));
     }
     if (Array.isArray(value)) {
       for (const item of value) {
@@ -11000,12 +11006,12 @@ var TYTX = (() => {
           const childElement = _serializeElement(doc, itemTag, itemData);
           element.appendChild(childElement);
         } else {
-          element.textContent = toTytx(value);
+          element.textContent = xmlText(value);
           break;
         }
       }
-    } else {
-      element.textContent = toTytx(value);
+    } else if (value !== "") {
+      element.textContent = xmlText(value);
     }
     return element;
   }
@@ -11019,10 +11025,9 @@ var TYTX = (() => {
       const doc = new DOMParser2().parseFromString("<root/>", "text/xml");
       const element = _serializeElement(doc, rootTag, rootData);
       const serializer = new XMLSerializer2();
-      return serializer.serializeToString(element);
-    } else {
-      return toTytx(value);
+      return serializer.serializeToString(element).replace(/\r/g, "&#13;");
     }
+    return xmlText(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r/g, "&#13;");
   }
   function fromXmlnode(element) {
     const attrs = {};
@@ -11105,11 +11110,7 @@ var TYTX = (() => {
     return rawDecode(s)[1];
   }
   function _fromXml(data) {
-    const result = fromXml(data);
-    if (typeof result === "string") {
-      return fromTytx(result);
-    }
-    return result;
+    return fromXml(data);
   }
   function _fromMsgpack(data) {
     return fromMsgpack(data);
@@ -11478,7 +11479,7 @@ var TYTX = (() => {
   }
 
   // src/index.js
-  var __version__ = "0.16.4";
+  var __version__ = "0.16.5";
   return __toCommonJS(index_exports);
 })();
 /*! Bundled license information:

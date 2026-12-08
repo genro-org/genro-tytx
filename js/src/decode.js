@@ -66,12 +66,7 @@ function _decodeItem(s) {
  * @returns {any}
  */
 function _fromXml(data) {
-    const result = fromXml(data);
-    // If result is a string with TYTX suffix, hydrate it via JSON decoder
-    if (typeof result === 'string') {
-        return fromTytx(result);
-    }
-    return result;
+    return fromXml(data);
 }
 
 /**

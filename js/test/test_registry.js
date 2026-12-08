@@ -223,6 +223,28 @@ describe('registered subclass protocol', () => {
 
     const registerBoth = () => { registerClass(Branch); registerClass(SourceBranch); };
 
+    test('XML payload is text', () => {
+        registerBoth();
+        const text = '<b>abc</b> <svg><path/></svg> a < b A & B &amp; &#65; ]]>\r\n';
+        for (const value of [
+            new Branch({ text }), new SourceBranch({ title: text }), text,
+            { rows: [[[], 'text', null, text, { title: text }]] },
+        ]) {
+            const xml = toTytx(value, 'xml');
+            assert.ok(xml.includes('&lt;b&gt;abc&lt;/b&gt;'));
+            assert.ok(xml.includes('a &lt; b A &amp; B &amp;amp; &amp;#65; ]]&gt;'));
+            assert.deepStrictEqual(fromTytx(xml, 'xml'), value);
+        }
+    });
+
+    test('explicit XML element keeps children and attributes', () => {
+        const text = '<b title="A &amp; B">abc</b>';
+        const child = { item: { attrs: { title: text }, value: text } };
+        const xml = toTytx({ order: { value: [child] } }, 'xml');
+        assert.ok(xml.includes('<order><item '));
+        assert.deepStrictEqual(fromTytx(xml, 'xml'), { order: { attrs: {}, value: child } });
+    });
+
     test('subclass under the parent code is refused', () => {
         registerClass(Branch);
         class Clone extends Branch { static tytxSuffix = 'XB'; }

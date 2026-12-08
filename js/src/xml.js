@@ -50,6 +50,14 @@ function _isXmlElement(item) {
     return itemData !== null && typeof itemData === 'object' && 'value' in itemData;
 }
 
+// Protect literal type markers before the XML serializer escapes the text.
+function xmlText(value, attribute = false) {
+    if (typeof value === 'string' && value.includes('::')) {
+        return value + '::T';
+    }
+    return toTytx(value, null, { _forceSuffix: attribute || value === null });
+}
+
 /**
  * Serialize a dict with 'value' key (and optional 'attrs') to XML element.
  *
@@ -67,7 +75,7 @@ function _serializeElement(doc, tag, data) {
 
     // Set attributes
     for (const [attrName, attrValue] of Object.entries(attrs)) {
-        element.setAttribute(attrName, toTytx(attrValue, null, { _forceSuffix: true }));
+        element.setAttribute(attrName, xmlText(attrValue, true));
     }
 
     // Set value
@@ -80,12 +88,12 @@ function _serializeElement(doc, tag, data) {
                 const childElement = _serializeElement(doc, itemTag, itemData);
                 element.appendChild(childElement);
             } else {
-                element.textContent = toTytx(value);
+                element.textContent = xmlText(value);
                 break;
             }
         }
-    } else {
-        element.textContent = toTytx(value);
+    } else if (value !== '') {
+        element.textContent = xmlText(value);
     }
 
     return element;
@@ -113,11 +121,15 @@ function toXml(value) {
         const element = _serializeElement(doc, rootTag, rootData);
 
         const serializer = new XMLSerializer();
-        return serializer.serializeToString(element);
-    } else {
-        // Not valid XML format: serialize as JSON
-        return toTytx(value);
+        return serializer.serializeToString(element).replace(/\r/g, '&#13;');
     }
+
+    // The entire typed payload is XML text. Preserve CR across XML line normalization.
+    return xmlText(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/\r/g, '&#13;');
 }
 
 /**
