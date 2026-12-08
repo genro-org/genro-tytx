@@ -195,125 +195,128 @@ function hydrate(value):
 
 ## 4. XML Format
 
-### 4.1 Data Structure Convention
+### 4.1 Transport document
 
-Each XML element maps to a dictionary with two keys:
+The Python, JavaScript and Rust XML transports wrap one value in `tytx_root`.
+The XML encoder first selects the representation from the input value, before
+serializing it. The XML fragment produced by `to_xml` / `toXml` is the content
+of the wrapper. The transport adds the declaration and wrapper.
 
-```python
-{
-  "tag": {
-    "attrs": {...},   # dict of attributes (hydrated)
-    "value": ...      # scalar, dict of children, list, or None
-  }
-}
-```
+| Input | Content of `tytx_root` |
+| --- | --- |
+| A single-key mapping `{tag: {value: ...}}` with optional `attrs` | One XML element named `tag` |
+| Any other value, including a registered Bag | Typed text as XML character data (§4.2) |
 
-### 4.2 Value Types
+The characters in a string never select the representation. A Bag's node
+values and attributes belong to its typed payload, including the `::X` suffix.
+They do not become XML elements or XML attributes.
 
-- **Scalar**: string, int, Decimal, date, etc. (from text content)
-- **Dict**: children elements `{"child_tag": {"attrs": ..., "value": ...}}`
-- **List**: repeated elements with same tag
-- **None**: empty element with no text content
+### 4.2 Typed text
 
-### 4.3 Type Suffixes in XML
+For XML-compatible input, use ordinary TYTX encoding with the scalar rules
+in §4.6. Apply these rules to a scalar at the root, in an element or in an
+attribute. They do not rewrite the contents of a serialized Bag, list or
+other compound payload. Escape the complete text once, including any literal
+entity references. Callers supply the original data.
 
-Type suffixes are used in both text content AND attributes:
+| Character in the TYTX payload | XML spelling |
+| --- | --- |
+| `&` | `&amp;` |
+| `<` | `&lt;` |
+| `>` | `&gt;` |
+| Carriage return (U+000D) | `&#13;` |
+
+Escaping `>` protects the sequence `]]>`. The character reference for a
+literal carriage return preserves it across XML line-ending normalization.
+After XML parsing, the wrapper must have no element children and its text
+must equal the original TYTX payload exactly.
+
+### 4.3 Explicit elements
+
+Each element has the form `{tag: {"attrs": {...}, "value": ...}}`.
+The encoder accepts an omitted `attrs` mapping. Use a nonempty ordered list
+of element mappings for children, even for one child. For a leaf, the XML
+serializer writes the TYTX value as text. It quotes and escapes typed
+attributes separately. For example, an integer attribute uses `123::L`.
+
+### 4.4 Encoding rules
+
+1. Select the representation in §4.1.
+2. Emit either the escaped payload from §4.2 or the element from §4.3.
+3. Insert that fragment directly into the wrapper. Escaping the fragment a
+   second time would change its text or turn the element into text.
+
+### 4.5 Decoding rules
+
+1. Parse XML once. The XML parser resolves character and entity references.
+2. For a text-only `tytx_root`, pass the parsed text to the ordinary TYTX
+   decoder exactly once. Never interpret a returned string as another
+   encoded value or unescape XML again.
+3. For an element inside `tytx_root`, or a bare element, decode its attributes
+   and leaf text with TYTX. Return `{tag: {"attrs": {...}, "value": ...}}`.
+4. A single child decodes as one element mapping. Multiple children decode
+   as a list in document order, including repeated tag names.
+
+### 4.6 Empty elements and literal type markers
+
+| Element on the wire | Decoded value |
+| --- | --- |
+| `<item/>` or `<item></item>` | Empty string |
+| `<item>::NN</item>` | Null |
+| `<item>::NN::T</item>` | Literal string `::NN` |
+| `<item>::NN::T::T</item>` | Literal string `::NN::T` |
+| `<item>"null"</item>` | Literal string `null` |
+| `<item>::X</item>` | Empty Bag when the Bag type is registered (§2.5) |
+
+Write null as `::NN`. An empty string in an explicit leaf produces an empty
+element. At the transport root and in attributes, the encoder writes the
+ordinary quoted empty string `""`. Both `""` and empty character data
+decode to the empty string. The ordinary TYTX token `null` still decodes to null.
+
+When a scalar string contains `::`, append one `::T` to the original text
+before XML escaping. Otherwise retain ordinary JSON string quoting, so
+`"42"` stays text. Only the final type suffix is interpreted. For example,
+`<tytx_root>::NN::T</tytx_root>` decodes to the literal string `::NN`.
+
+Registered types own their payloads. A Bag branch uses the marker `::X`
+inside its parent's rows. A standalone empty Bag serializes as
+`{"rows":[]}::X`. The XML transport preserves both representations.
+
+### 4.7 Encoding example
+
+The string `<b>A &amp; B</b>` contains a literal entity reference. Its ordinary
+TYTX encoding includes the surrounding JSON quotes. The XML transport emits:
 
 ```xml
-<order id="123::L" created="2025-01-15::D">
-  <item name="Widget" price="10.50::N" />
-  <item name="Gadget" price="25.00::N" />
-  <total>35.50::N</total>
-</order>
+<?xml version="1.0" ?><tytx_root>"&lt;b&gt;A &amp;amp; B&lt;/b&gt;"</tytx_root>
 ```
 
-### 4.4 Encoding Rules
+The decoded string is exactly `<b>A &amp; B</b>`.
 
-1. Input MUST be a dict with a single root element
-2. Root element value MUST have `attrs` and `value` keys
-3. Attributes are serialized with type suffixes (strings without suffix)
-4. Text content is serialized with type suffixes
-5. Lists of elements are serialized as repeated tags
-
-### 4.5 Decoding Rules
-
-1. Parse XML normally
-2. For each element, create `{"attrs": {...}, "value": ...}`
-3. Hydrate attributes: parse type suffixes (e.g., `"123::L"` → `123`)
-4. Parse children or text content for value
-5. Repeated tags become lists
-
-### 4.6 Empty Elements
-
-Empty elements (no text, no children) have `value: None`:
-
-```xml
-<item name="Widget" />
-```
+### 4.8 Structured example
 
 ```python
-{"item": {"attrs": {"name": "Widget"}, "value": None}}
+from decimal import Decimal
+from genro_tytx import to_tytx
+
+data = {"order": {"attrs": {"id": 123}, "value": [
+    {"item": {"value": "A & B"}},
+    {"total": {"value": Decimal("35.5")}},
+]}}
+xml_string = to_tytx(data, transport="xml")
 ```
-
-### 4.7 Encoding Example
-
-```python
-data = {
-  "order": {
-    "attrs": {"id": 123, "created": date(2025, 1, 15)},
-    "value": {
-      "item": [
-        {"attrs": {"name": "Widget", "price": Decimal("10.50")}, "value": None},
-        {"attrs": {"name": "Gadget", "price": Decimal("25.00")}, "value": None}
-      ],
-      "total": {"attrs": {}, "value": Decimal("35.50")}
-    }
-  }
-}
-
-xml_string = to_xml(data)
-```
-
-Output:
 
 ```xml
-<order id="123::L" created="2025-01-15::D">
-  <item name="Widget" price="10.50::N" />
-  <item name="Gadget" price="25.00::N" />
-  <total>35.50::N</total>
-</order>
+<?xml version="1.0" ?><tytx_root><order id="123::L"><item>"A &amp; B"</item><total>35.5::N</total></order></tytx_root>
 ```
 
-### 4.8 Decoding Example
-
-Input XML:
-
-```xml
-<order id="123::L" created="2025-01-15::D">
-  <item name="Widget" price="10.50::N" />
-  <item name="Gadget" price="25.00::N" />
-  <total>35.50::N</total>
-</order>
-```
-
-Output dict:
+The Python decoder returns:
 
 ```python
-{
-  "order": {
-    "attrs": {
-      "id": 123,
-      "created": date(2025, 1, 15)
-    },
-    "value": {
-      "item": [
-        {"attrs": {"name": "Widget", "price": Decimal("10.50")}, "value": None},
-        {"attrs": {"name": "Gadget", "price": Decimal("25.00")}, "value": None}
-      ],
-      "total": {"attrs": {}, "value": Decimal("35.50")}
-    }
-  }
-}
+{"order": {"attrs": {"id": 123}, "value": [
+    {"item": {"attrs": {}, "value": "A & B"}},
+    {"total": {"attrs": {}, "value": Decimal("35.5")}},
+]}}
 ```
 
 ## 5. Query String Format (QS)

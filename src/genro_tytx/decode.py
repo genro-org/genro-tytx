@@ -84,11 +84,7 @@ def _from_xml(data: str) -> Any:
     """Decode a TYTX XML string to Python objects (internal)."""
     from .xml import from_xml
 
-    result = from_xml(data)
-    # If result is a string with TYTX suffix, hydrate it via JSON decoder
-    if isinstance(result, str):
-        return from_tytx(result)
-    return result
+    return from_xml(data)
 
 
 def _from_msgpack(data: bytes) -> Any:

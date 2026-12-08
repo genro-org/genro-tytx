@@ -3,6 +3,7 @@
 
 from datetime import date, time
 from decimal import Decimal
+from xml.etree import ElementTree as ET
 
 import pytest
 
@@ -351,6 +352,27 @@ class TestRegisteredSubclassProtocol:
     def both_registered(self, clean_registry):
         register_class(Branch)
         register_class(SourceBranch)
+
+    def test_xml_payload_is_text(self, both_registered):
+        text = "<b>abc</b> <svg><path/></svg> a < b A & B &amp; &#65; ]]>\r\n"
+        for value in (
+            Branch({"text": text}),
+            SourceBranch({"title": text}),
+            text,
+            {"rows": [[[], "text", None, text, {"title": text}]]},
+        ):
+            xml = to_tytx(value, "xml")
+            root = ET.fromstring(xml)
+            assert root.tag == "tytx_root" and len(root) == 0
+            assert root.text == to_tytx(value)
+            assert from_tytx(xml, "xml") == value
+
+    def test_xml_explicit_element_keeps_children_and_attributes(self):
+        text = '<b title="A &amp; B">abc</b>'
+        child = {"item": {"attrs": {"title": text}, "value": text}}
+        xml = to_tytx({"order": {"value": [child]}}, "xml")
+        assert ET.fromstring(xml).find("order/item") is not None
+        assert from_tytx(xml, "xml") == {"order": {"attrs": {}, "value": child}}
 
     def test_subclass_under_parent_code_is_refused(self, clean_registry):
         """Two classes cannot share one code, parent and child included."""

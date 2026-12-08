@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import xml.etree.ElementTree as ET
 from typing import Any, cast
+from xml.sax.saxutils import escape
 
 
 def _is_xml_element(item: Any) -> bool:
@@ -31,6 +32,15 @@ def _is_xml_element(item: Any) -> bool:
         return False
     _, item_data = next(iter(item.items()))
     return isinstance(item_data, dict) and "value" in item_data
+
+
+def _xml_text(value: Any, *, attribute: bool = False) -> str:
+    """Protect literal type markers before the XML serializer escapes the text."""
+    from .encode import to_tytx
+
+    if isinstance(value, str) and "::" in value:
+        return value + "::T"
+    return cast(str, to_tytx(value, _force_suffix=attribute or value is None))
 
 
 def _serialize_element(tag: str, data: dict[str, Any]) -> ET.Element:
@@ -49,11 +59,8 @@ def _serialize_element(tag: str, data: dict[str, Any]) -> ET.Element:
     attrs = data.get("attrs", {})
     value = data["value"]
 
-    # Set attributes
-    from .encode import to_tytx
-
     for attr_name, attr_value in attrs.items():
-        element.set(attr_name, cast(str, to_tytx(attr_value, _force_suffix=True)))
+        element.set(attr_name, _xml_text(attr_value, attribute=True))
 
     # Set value
     if isinstance(value, list):
@@ -64,14 +71,10 @@ def _serialize_element(tag: str, data: dict[str, Any]) -> ET.Element:
                 child_element = _serialize_element(item_tag, item_data)
                 element.append(child_element)
             else:
-                from .encode import to_tytx
-
-                element.text = cast(str, to_tytx(value))
+                element.text = _xml_text(value)
                 break
-    else:
-        from .encode import to_tytx
-
-        element.text = cast(str, to_tytx(value))
+    elif not (isinstance(value, str) and value == ""):
+        element.text = _xml_text(value)
 
     return element
 
@@ -91,12 +94,10 @@ def to_xml(value: Any) -> str:
         # Valid XML format: {tag: {"value": ...}}
         root_tag, root_data = next(iter(value.items()))
         element = _serialize_element(root_tag, root_data)
-        return ET.tostring(element, encoding="unicode")
-    else:
-        # Not valid XML format: serialize as JSON
-        from .encode import to_tytx
+        return ET.tostring(element, encoding="unicode").replace("\r", "&#13;")
 
-        return cast(str, to_tytx(value))
+    # Preserve CR across XML line normalization.
+    return escape(_xml_text(value), {"\r": "&#13;"})
 
 
 def from_xmlnode(element: ET.Element) -> dict[str, Any]:
@@ -131,7 +132,7 @@ def from_xmlnode(element: ET.Element) -> dict[str, Any]:
             return {"attrs": attrs, "value": value}
 
     # Leaf node
-    return {"attrs": attrs, "value": from_tytx(element.text)}
+    return {"attrs": attrs, "value": from_tytx(element.text or "")}
 
 
 def from_xml(data: str) -> dict[str, Any] | Any:

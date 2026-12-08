@@ -125,137 +125,22 @@ x-tytx-expires: 2025-12-31::D
 
 ## XML Format
 
-In XML, all values are strings, so all types are encoded:
-
-```xml
-<order id="123::L">
-    <price>100.50::N</price>
-    <date>2025-01-15::D</date>
-    <active>1::B</active>
-    <name>Widget</name>
-</order>
-```
-
-### XML Input Structure
-
-**Important**: The XML encoder requires a strict `{value: ..., attrs?: {...}}` structure for every element.
+The XML transport wraps one value in `tytx_root`. A mapping such as
+`{"price": {"value": Decimal("100.50")}}` produces a child element.
+A string containing markup and a registered Bag both travel as escaped
+text. The decoder unwraps the document and interprets TYTX once.
 
 ```python
-# ✅ Correct format
-{"price": {"value": Decimal("100.50")}}
-{"price": {"attrs": {}, "value": Decimal("100.50")}}
-{"order": {"attrs": {"id": 123}, "value": None}}
+from genro_tytx import from_tytx, to_tytx
 
-# ❌ Invalid format - will raise ValueError
-{"price": Decimal("100.50")}  # Missing 'value' key
+for value in (None, "", "::NN", "42", "<b>A &amp; B</b>"):
+    xml = to_tytx(value, transport="xml")
+    assert from_tytx(xml, transport="xml") == value
 ```
 
-### Building XML Data
-
-Each element must be a dict with:
-
-- `value` (required): The element content - can be scalar, dict (children), list, or None
-- `attrs` (optional): Attributes dict, defaults to `{}`
-
-```python
-from decimal import Decimal
-from datetime import date
-
-# Simple scalar
-data = {"price": {"value": Decimal("100.50")}}
-# → <price>100.50::N</price>
-
-# With attributes
-data = {
-    "order": {
-        "attrs": {"id": 123, "date": date(2025, 1, 15)},
-        "value": {"total": {"value": Decimal("100.50")}}
-    }
-}
-# → <order id="123::L" date="2025-01-15::D"><total>100.50::N</total></order>
-
-# Nested structure
-data = {
-    "invoice": {
-        "value": {
-            "header": {
-                "value": {
-                    "number": {"value": 12345}
-                }
-            }
-        }
-    }
-}
-# → <invoice><header><number>12345::L</number></header></invoice>
-
-# Repeated elements (list of dicts)
-data = {
-    "order": {
-        "value": {
-            "item": [
-                {"attrs": {"name": "Widget"}, "value": Decimal("10.50")},
-                {"attrs": {"name": "Gadget"}, "value": Decimal("25.00")}
-            ]
-        }
-    }
-}
-# → <order><item name="Widget">10.50::N</item><item name="Gadget">25.00::N</item></order>
-
-# Direct list as value (creates _item tags)
-data = {
-    "prices": {
-        "value": [
-            {"value": Decimal("1.1")},
-            {"value": Decimal("2.2")}
-        ]
-    }
-}
-# → <prices><_item>1.1::N</_item><_item>2.2::N</_item></prices>
-```
-
-### The `root` Parameter
-
-Use `root` to wrap arbitrary data in a root element:
-
-```python
-# root=True wraps in <tytx_root>
-to_xml({"price": {"value": Decimal("100")}}, root=True)
-# → <tytx_root><price>100::N</price></tytx_root>
-
-# root="custom" wraps in custom tag
-to_xml({"price": {"value": Decimal("100")}}, root="data")
-# → <data><price>100::N</price></data>
-
-# root={...} adds attributes to tytx_root
-to_xml({"price": {"value": Decimal("100")}}, root={"version": 1})
-# → <tytx_root version="1::L"><price>100::N</price></tytx_root>
-```
-
-### Auto-unwrap `tytx_root`
-
-When decoding, if the root element is `tytx_root`, it is automatically unwrapped:
-
-```python
-from_xml("<tytx_root><price>100::N</price></tytx_root>")
-# Returns: {"price": {"attrs": {}, "value": Decimal("100")}}
-# NOT: {"tytx_root": {"attrs": {}, "value": {...}}}
-
-from_xml("<order><price>100::N</price></order>")
-# Returns: {"order": {"attrs": {}, "value": {"price": {...}}}}
-# (regular root elements are NOT unwrapped)
-```
-
-### Decoded Structure
-
-Decoded XML always returns `{tag: {attrs: {...}, value: ...}}` structure:
-
-```python
-from_xml("<price>100.50::N</price>")
-# Returns: {"price": {"attrs": {}, "value": Decimal("100.50")}}
-
-from_xml('<item name="Widget" price="10::L" />')
-# Returns: {"item": {"attrs": {"name": "Widget", "price": 10}, "value": None}}
-```
+An empty element represents an empty string. `::NN` represents null.
+A literal `::NN` travels as `::NN::T`. See the [XML format reference](xml-format.md)
+for attributes, child elements and examples in Python and JavaScript.
 
 ## MessagePack Format
 

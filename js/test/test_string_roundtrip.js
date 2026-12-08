@@ -1,7 +1,5 @@
 // Copyright 2026 Softwell S.r.l. - SPDX-License-Identifier: Apache-2.0
-// Contract: a top-level string on the json transport comes back as the same
-// string, never as the value it spells (issue #43). The wire is the one the
-// Python side writes: the JSON-quoted string inside the transport quotes.
+// Top-level strings keep their type across JSON and XML (issues #43 and #73).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { toTytx, fromTytx } from '../src/index.js';
@@ -11,7 +9,34 @@ const STRINGS = [
     'hello', '', 'x::JS', 'say "hi"', '"q"', 'àè',
 ];
 const NON_STRINGS = [42, 1.5, true, false, null, [1, 2], { a: 1 }, ['42', 'true'], { code: '42' }];
-const TRANSPORTS = [null, 'json'];
+const TRANSPORTS = [null, 'json', 'xml'];
+
+test('XML decodes one type suffix at the root, in leaves and in attributes', () => {
+    for (const [wire, value] of [
+        ['::NN', null], ['::NN::T', '::NN'], ['::NN::T::T', '::NN::T'],
+        ['42::T', '42'], ['null::T', 'null'], ['', ''],
+    ]) {
+        assert.equal(fromTytx(`<tytx_root>${wire}</tytx_root>`, 'xml'), value);
+        const item = fromTytx(`<item a="${wire}">${wire}</item>`, 'xml').item;
+        assert.deepEqual(item, { attrs: { a: value }, value });
+    }
+});
+
+test('XML encodes empty text, null and literal type markers distinctly', () => {
+    assert.equal(fromTytx('<item/>', 'xml').item.value, '');
+    const literal = 'a & <b>\r\n::NN';
+    for (const value of [literal, { item: { attrs: { a: literal }, value: literal } }]) {
+        assert.deepEqual(fromTytx(toTytx(value, 'xml'), 'xml'), value);
+    }
+    for (const [value, text] of [[null, '::NN'], ['::NN', '::NN::T'], ['::NN::T', '::NN::T::T']]) {
+        const item = { item: { attrs: { a: value }, value } };
+        const xml = toTytx(item, 'xml');
+        assert.ok(xml.includes(`<item a="${text}">${text}</item>`));
+        assert.deepEqual(fromTytx(xml, 'xml'), item);
+        assert.ok(toTytx(value, 'xml').includes(`<tytx_root>${text}</tytx_root>`));
+    }
+    assert.match(toTytx({ item: { value: '' } }, 'xml'), /<item\s*\/>|<item><\/item>/);
+});
 
 for (const transport of TRANSPORTS) {
     test(`top-level strings round-trip (transport ${transport})`, () => {

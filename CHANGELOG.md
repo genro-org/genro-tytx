@@ -3,6 +3,16 @@
 Notable changes to genro-tytx. Started at 0.12.2; earlier releases are
 documented by their git tags and commit history.
 
+## [0.16.5] - 2026-12-08
+
+### Fixed
+
+- XML transport escapes typed payloads once, preserving literal markup,
+  entity references and registered Bag data across Python and JavaScript (#73).
+- XML decodes type suffixes once. Empty elements now decode to empty text
+  in both languages. Null is written as `::NN` and literal strings containing
+  `::` are protected with one trailing `::T`. See specification §4.
+
 ## [0.16.4] - 2026-10-24
 
 ### Added
