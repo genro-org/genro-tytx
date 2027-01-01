@@ -3,7 +3,7 @@
 TYTX Base - Typed Text Protocol for Scalar Types
 
 Minimal implementation supporting:
-- Scalar types: Decimal, date, datetime, time, bool, int
+- Scalar types: Decimal, date, datetime, time, TimeDelta, bool, int
 - Encoders/Decoders: JSON, XML, MessagePack
 
 Usage:
@@ -33,6 +33,7 @@ from .registry import (
     register_type,
     set_subtype_dict,
 )
+from .timedelta import TimeDelta
 from .xml import from_xml, to_xml
 
 __version__ = "0.16.5"
@@ -54,6 +55,8 @@ __all__ = [
     "from_msgpack",
     "to_qs",
     "from_qs",
+    # Value of the TD suffix
+    "TimeDelta",
     # Registry (for extensibility)
     "SUFFIX_PATTERN",
     "SUFFIX_TO_TYPE",

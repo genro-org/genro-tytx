@@ -320,6 +320,7 @@ const result = await fetchTytx('/api/process_order', { body: orderData, transpor
 | `datetime` | `Date` | `"2025-01-15T10:30:00.000Z::DHZ"` |
 | `time` | `Date` (epoch date) | `"10:30:00.000::H"` |
 | `bytes` | `Uint8Array` | `"AAEC::RAW"` (base64; native bin on MessagePack) |
+| `TimeDelta` | `TimeDelta` | `"1,0,0::TD"` (months, days, microseconds) |
 
 Native JSON types (string, number, boolean, null) pass through unchanged.
 

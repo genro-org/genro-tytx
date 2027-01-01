@@ -4,7 +4,7 @@
  * TYTX Base - Typed Text Protocol for Scalar Types
  *
  * Minimal implementation supporting:
- * - Scalar types: Decimal, date, datetime, time, bool, int
+ * - Scalar types: Decimal, date, datetime, time, TimeDelta, bool, int
  * - Encoders/Decoders: JSON, XML, MessagePack
  *
  * Usage:
@@ -35,6 +35,7 @@ import {
     registerSubtype,
 } from './registry.js';
 
+import { TimeDelta } from './timedelta.js';
 import { toTytx, toTytxIter } from './encode.js';
 import { fromTytx, fromTytxIter } from './decode.js';
 import { fetchTytx, getTransport, CONTENT_TYPES } from './http.js';
@@ -57,6 +58,8 @@ export {
     createDecimal,
     setDecimalLibrary,
     getDecimalLibrary,
+    // Value of the TD suffix
+    TimeDelta,
     // Date type detection
     getDateType,
     // Custom type registration

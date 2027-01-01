@@ -25,5 +25,16 @@ node --test test-cross-language/js/test_full_suite.js
 - Python: `msgpack` per i test MessagePack.
 - JS: `big.js` o `decimal.js` per confronti Decimal più precisi; altrimenti usa Number.
 
+## TD (Time Delta / Interval)
+
+`td_fixtures.json` holds the shared `TD` cases for Python, JavaScript and Rust.
+`td_echo.py` and `td_echo.js` decode and encode again the documents on stdin.
+`tests/test_timedelta_cross.py` sends the documents through these programs.
+To include Rust, set `TYTX_RS_ECHO` to the `td_echo` example of genro-tytx-rs:
+
+```bash
+TYTX_RS_ECHO=<genro-tytx-rs>/target/debug/examples/td_echo pytest tests/test_timedelta_cross.py
+```
+
 ## Metriche
 Ogni test stampa su stderr durata (s) e dimensione payload (byte) per visibilità di performance/ingombri.

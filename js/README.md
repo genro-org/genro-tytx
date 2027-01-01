@@ -69,6 +69,7 @@ const result = await fetchTytx('/api/data', {
 | Date | `Date` (date only) | `datetime.date` |
 | DateTime | `Date` (with time) | `datetime.datetime` |
 | Time | `Date` (time only) | `datetime.time` |
+| Time Delta / Interval | `TimeDelta` | `genro_tytx.TimeDelta` |
 
 ## Documentation
 

@@ -174,6 +174,24 @@ unpacked = from_msgpack(packed)
 
 ---
 
+### `TimeDelta(months=0, days=0, microseconds=0)`
+
+An immutable interval with three independent signed 64-bit components. It is the value of the `TD` suffix.
+
+```python
+from genro_tytx import TimeDelta, from_tytx, to_tytx
+
+to_tytx({"every": TimeDelta(months=1), "pause": TimeDelta(days=1, microseconds=-1)})
+# '{"every":"1,0,0::TD","pause":"0,1,-1::TD"}::JS'
+
+from_tytx("0,0,1800000000::TD")
+# TimeDelta(months=0, days=0, microseconds=1800000000)
+```
+
+TYTX does not encode `datetime.timedelta`. The [specification](https://github.com/genro-org/genro-tytx/blob/main/spec/TYTX-SPEC.md) (§6.9) gives the reason and the explicit conversions.
+
+---
+
 ## JavaScript API
 
 ### Core Functions
@@ -302,6 +320,7 @@ getTransport('application/msgpack');        // 'msgpack'
 | `DHZ` | DateTime | `datetime` | `Date` | `"2025-01-15T10:30:00.000Z::DHZ"` |
 | `H` | Time | `time` | `Date` (epoch) | `"10:30:00.000::H"` |
 | `RAW` | Bytes | `bytes` | `Uint8Array` | `"AAEC::RAW"` (base64; native bin on MessagePack) |
+| `TD` | Time Delta / Interval | `TimeDelta` | `TimeDelta` (`BigInt` components) | `"1,0,0::TD"` (months, days, microseconds) |
 | `L` | Integer | `int` | `number` | `"42::L"` |
 | `R` | Float | `float` | `number` | `"3.14::R"` |
 | `B` | Boolean | `bool` | `boolean` | `"true::B"` |

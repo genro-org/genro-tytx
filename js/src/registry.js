@@ -7,6 +7,7 @@
  */
 
 import { fromQs } from './qs.js';
+import { TimeDelta, parseTimedelta } from './timedelta.js';
 import { BigJS, DecimalJS } from './platform/dependencies.js';
 
 // =============================================================================
@@ -140,6 +141,10 @@ function _serializeRaw(v) {
     return btoa(binary);
 }
 
+function _serializeTimedelta(v) {
+    return v.toString();
+}
+
 // =============================================================================
 // TYPE REGISTRY
 // =============================================================================
@@ -179,6 +184,17 @@ function getCustomTypeEntry(value) {
 }
 
 /**
+ * Check if a value is a TimeDelta. Exact type, as in Python: a registered
+ * subclass keeps its own suffix.
+ * @param {any} value
+ * @returns {boolean}
+ */
+function isTimeDelta(value) {
+    return typeof value === 'object' && value !== null &&
+        Object.getPrototypeOf(value) === TimeDelta.prototype;
+}
+
+/**
  * Get type entry for a value.
  * @param {any} value
  * @returns {[string, function, boolean]|null} [suffix, serializer, jsonNative] or null
@@ -193,6 +209,9 @@ function getTypeEntry(value) {
     if (value instanceof Uint8Array) {
         // Node's Buffer is a Uint8Array too, so it travels as RAW as well.
         return ['RAW', _serializeRaw, false];
+    }
+    if (isTimeDelta(value)) {
+        return ['TD', _serializeTimedelta, false];
     }
     if (value instanceof Date) {
         const dateType = getDateType(value);
@@ -278,6 +297,10 @@ function _deserializeRaw(s) {
     return out;
 }
 
+function _deserializeTimedelta(s) {
+    return parseTimedelta(s);
+}
+
 function _deserializeQs(s) {
     return fromQs(s);
 }
@@ -303,6 +326,7 @@ const SUFFIX_TO_TYPE = {
     'QS': [Object, _deserializeQs],
     'NN': [null, _deserializeNone],
     'RAW': [Uint8Array, _deserializeRaw],
+    'TD': [TimeDelta, _deserializeTimedelta],
 };
 
 // =============================================================================
@@ -451,6 +475,7 @@ export {
     getDateType,
     // Type registry
     getTypeEntry,
+    isTimeDelta,
     getRegisteredType,
     getCustomTypeEntry,
     SUFFIX_TO_TYPE,
@@ -471,6 +496,7 @@ export {
     _serializeInt,
     _serializeFloat,
     _serializeRaw,
+    _serializeTimedelta,
     // Deserializers (exported for testing)
     _deserializeDecimal,
     _deserializeDate,
@@ -482,4 +508,5 @@ export {
     _deserializeStr,
     _deserializeNone,
     _deserializeRaw,
+    _deserializeTimedelta,
 };

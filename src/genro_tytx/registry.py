@@ -15,6 +15,8 @@ from datetime import date, datetime, time, timezone
 from decimal import Decimal
 from typing import Any
 
+from .timedelta import TimeDelta, parse_timedelta
+
 # A type code is one or more uppercase ASCII letters ("N", "QS", "DHZ"). No
 # length limit. The grammar rules out ":" so a code can never be confused with
 # the "::" suffix separator or with the ":" that splits the msgpack ext-4
@@ -79,6 +81,10 @@ def _serialize_raw(v: bytes) -> str:
     return base64.b64encode(v).decode("ascii")
 
 
+def _serialize_timedelta(v: TimeDelta) -> str:
+    return str(v)
+
+
 # Type Registry: type -> (suffix, serializer, json_native)
 # json_native=True means JSON handles it natively (no suffix needed in JSON)
 TYPE_REGISTRY: dict[type, tuple[str, Callable[[Any], str], bool]] = {
@@ -91,6 +97,7 @@ TYPE_REGISTRY: dict[type, tuple[str, Callable[[Any], str], bool]] = {
     float: ("R", _serialize_float, True),
     type(None): ("NN", _serialize_none, True),
     bytes: ("RAW", _serialize_raw, False),
+    TimeDelta: ("TD", _serialize_timedelta, False),
 }
 
 
@@ -142,6 +149,10 @@ def _deserialize_raw(s: str) -> bytes:
     return base64.b64decode(s, validate=True)
 
 
+def _deserialize_timedelta(s: str) -> TimeDelta:
+    return parse_timedelta(s)
+
+
 def _deserialize_qs(s: str) -> dict | list:
     from .qs import from_qs
 
@@ -163,6 +174,7 @@ SUFFIX_TO_TYPE: dict[str, tuple[type, Callable[[str], Any]]] = {
     "NN": (type(None), _deserialize_none),
     "QS": (dict, _deserialize_qs),
     "RAW": (bytes, _deserialize_raw),
+    "TD": (TimeDelta, _deserialize_timedelta),
 }
 
 

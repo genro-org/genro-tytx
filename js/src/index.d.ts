@@ -71,6 +71,22 @@ export function setDecimalLibrary(name: DecimalLibrary): void;
 /** Returns the name of the decimal library currently in use. */
 export function getDecimalLibrary(): DecimalLibrary;
 
+/**
+ * Value of the TD suffix: three independent signed 64-bit components.
+ * No component is converted into another one. Instances are immutable.
+ */
+export class TimeDelta {
+    /** Throws a TypeError for a Number that is not a safe integer, a RangeError outside the signed 64-bit range. */
+    constructor(months?: bigint | number, days?: bigint | number, microseconds?: bigint | number);
+    readonly months: bigint;
+    readonly days: bigint;
+    readonly microseconds: bigint;
+    /** True when other is a TimeDelta with the same three components. */
+    equals(other: unknown): boolean;
+    /** The TD payload: "months,days,microseconds". */
+    toString(): string;
+}
+
 /** TYTX type of a Date: 'H' on 1970-01-01 not at midnight UTC, 'D' at midnight UTC on any other day, otherwise 'DHZ'. */
 export function getDateType(d: Date): 'D' | 'H' | 'DHZ';
 

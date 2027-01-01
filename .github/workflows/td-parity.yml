@@ -1,0 +1,82 @@
+name: TD parity
+
+# Isolated check for #76: Python, JavaScript and Rust with the same fixtures.
+# It publishes nothing. Remove it when both branches are on main.
+on:
+  push:
+    branches: [feat/td-76]
+  workflow_dispatch:
+    inputs:
+      rs_ref:
+        description: Branch, tag or commit of genro-org/genro-tytx-rs
+        default: 5d71dd3d60f09532d9e40774a424bde5a7e71c4b
+
+permissions:
+  contents: read
+
+concurrency:
+  group: td-parity-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tytx
+
+      - uses: actions/checkout@v4
+        with:
+          repository: genro-org/genro-tytx-rs
+          ref: ${{ inputs.rs_ref || '5d71dd3d60f09532d9e40774a424bde5a7e71c4b' }}
+          path: tytx-rs
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+
+      - name: The fixtures are identical
+        run: cmp tytx/test-cross-language/td_fixtures.json tytx-rs/tests/data/td_fixtures.json
+
+      - name: Install
+        run: |
+          pip install -e "tytx[dev]"
+          cd tytx/js && npm ci
+
+      - name: Rust suite
+        working-directory: tytx-rs
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+          cargo build --example td_echo
+
+      - name: JavaScript suite
+        working-directory: tytx/js
+        run: npm test
+
+      - name: Python suite, with the three-language round trips
+        working-directory: tytx
+        env:
+          TYTX_RS_ECHO: ${{ github.workspace }}/tytx-rs/target/debug/examples/td_echo
+        run: |
+          set -o pipefail
+          pytest -rs
+          pytest -v tests/test_timedelta_cross.py | tee cross.txt
+          ! grep -q SKIPPED cross.txt
+
+      - name: Record revisions and versions
+        if: always()
+        run: |
+          {
+            echo "- genro-tytx: $(git -C tytx rev-parse HEAD)"
+            echo "- genro-tytx-rs: $(git -C tytx-rs rev-parse HEAD)"
+            echo "- $(python --version), node $(node --version), $(rustc --version)"
+            echo "- Disk: $(du -sh tytx-rs/target | cut -f1) target"
+          } >> "$GITHUB_STEP_SUMMARY"

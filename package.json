@@ -11,7 +11,7 @@
     }
   },
   "scripts": {
-    "test": "node --test js/test/test_extended.js js/test/test_registry.js js/test/test_registry_lookup.js",
+    "test": "node --test js/test/test_extended.js js/test/test_registry.js js/test/test_registry_lookup.js js/test/test_timedelta.js",
     "test:all": "node --test js/test/test_*.js",
     "test:browser": "node --test js/test/test_browser_bundle.js"
   },

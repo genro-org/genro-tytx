@@ -212,9 +212,46 @@ them while Python's strict decoder does not; on MessagePack it is the native `bi
 and never touches base64. Decoding always yields a `Uint8Array`, never a
 `Buffer`.
 
+## Time Delta / Interval (::TD)
+
+JavaScript has no interval type in all runtimes. The package exports the class
+`TimeDelta`, with the components `months`, `days` and `microseconds`. See
+`spec/TYTX-SPEC.md` §6.9 for the payload.
+
+```javascript
+import { TimeDelta, toTytx, fromTytx } from '@genrojs/tytx';
+
+toTytx(new TimeDelta(0, 1, -1));       // '0,1,-1::TD'
+fromTytx('1,0,0::TD').months;          // 1n
+new TimeDelta(1).equals(new TimeDelta(1, 0, 0));  // true
+```
+
+### Precision
+
+The components are always `BigInt`. A `Number` holds each integer only up to
+2^53 - 1, and a component is a signed 64-bit integer. The constructor accepts a
+`Number` only if it is a safe integer. It throws a `TypeError` for a larger
+`Number`, because that value can already be rounded. Use a `BigInt` there.
+
+`JSON.stringify` throws on a `TimeDelta`, because it does not accept `BigInt`.
+Use `toTytx`.
+
+Use `equals` to compare two values. `===` compares the objects.
+
+### Temporal.Duration
+
+TYTX does not convert to or from `Temporal.Duration`. It cannot hold each `TD`
+value:
+
+- All its fields must have the same sign. `0,1,-1` throws a `RangeError`.
+- `months` must be less than 2^32 in absolute value.
+- The total of days and smaller units must be less than 2^53 seconds.
+- Its fields are `Number` values. A `microseconds` field above 2^53 - 1 can be
+  rounded.
+
 ## Summary
 
-No wrapper classes needed. Native `Date` with UTC values, distinguished by content:
+No wrapper classes needed for dates and times. Native `Date` with UTC values, distinguished by content:
 
 - **Date**: Any date at midnight UTC (except epoch)
 - **Time**: Epoch date (1970-01-01) with non-midnight time
