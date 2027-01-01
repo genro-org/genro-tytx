@@ -1,4 +1,4 @@
-# TYTX Protocol Specification v0.7.1
+# TYTX Protocol Specification v0.7.2
 
 **TYTX** (Typed Text) is a protocol for transmitting typed scalar values over text-based formats (JSON, XML) and binary formats (MessagePack).
 
@@ -25,6 +25,7 @@ These types are NOT native to JSON and MUST be encoded with type suffixes:
 | `DHZ` | DateTime | ISO 8601 datetime with milliseconds and Z suffix | `"2025-01-15T10:30:00.000Z::DHZ"` |
 | `H` | Time | ISO 8601 time with milliseconds (HH:MM:SS.sss) | `"10:30:00.000::H"` |
 | `RAW` | Bytes | Standard base64 (RFC 4648, padded) | `"AAEC::RAW"` |
+| `TD` | Time Delta / Interval | Signed integers `months,days,microseconds` (§6.9) | `"1,0,0::TD"` |
 
 ### 2.2 Native Types (for XML and interop)
 
@@ -406,7 +407,7 @@ arrays, maps) travel as native MessagePack types.
 | `1` | Decimal | decimal string, e.g. `"100.50"` |
 | `2` | date | ISO `"YYYY-MM-DD"` |
 | `3` | time | ISO `"HH:MM:SS.ffffff"` |
-| `4` | registered custom type | `"SUFFIX:serialized"`, split at the **first** `:` |
+| `4` | `TD` and registered custom types | `"SUFFIX:serialized"`, split at the **first** `:` |
 
 Bytes (`RAW`) need no extension: they are the MessagePack native `bin` type,
 with no base64 (§6.8).
@@ -418,6 +419,10 @@ with payload `f"{suffix}:{serializer(obj)}"`. On decode, the suffix is looked
 up in the receiver's registry; if the receiver does not know the suffix, the
 value degrades to the string `"serialized::SUFFIX"` — the same pass-through
 an unknown suffix gets on the JSON path.
+
+`TD` is a built-in type, but it uses ext 4 with the payload `"TD:1,0,0"`. A
+reader without `TD` then gets the string `"1,0,0::TD"`, as on the JSON path. A
+new extension code would give an unreadable value there.
 
 Limitation: the packer only consults the type hooks for values it cannot
 serialize natively, so a registered custom type subclassing dict/list/str is
@@ -522,6 +527,106 @@ The `::DH` type code is still supported in **deserialization** for backward comp
   token, a thumbnail). Not for files: base64 costs one third more and goes
   through the JSON parser; files stay on HTTP.
 - Exact-type lookup applies: `bytearray` and `memoryview` are not `RAW`.
+
+### 6.9 Time Delta / Interval (TD)
+
+A `TD` value has three signed integer components: months, days and
+microseconds, in this order. The components are independent. TYTX never
+converts one component into another one and never rounds.
+
+- One month is not 30 days. Its length depends on the calendar.
+- One day is not 24 hours. `"0,1,0::TD"` and `"0,0,86400000000::TD"` are
+  different values.
+- The signs are independent. `"0,1,-1::TD"` is one day minus one microsecond.
+- `"0,0,0::TD"` is an interval of zero. It is not null.
+
+Date arithmetic, order, normalization and display belong to the consumer.
+
+#### Payload
+
+```
+payload   = component "," component "," component
+component = "0" | ["-"] digit1-9 *18(digit)
+```
+
+| Interval | Text |
+|----------|------|
+| One month | `1,0,0::TD` |
+| 30 minutes | `0,0,1800000000::TD` |
+| One day minus one microsecond | `0,1,-1::TD` |
+| Minus one month plus 31 days | `-1,31,0::TD` |
+
+**Range.** Each component is a signed 64-bit integer, from
+-9223372036854775808 to 9223372036854775807. A value out of this range is an
+error when you create it and when you decode it. A consumer with a smaller
+range must check it. For example, a PostgreSQL `interval` has 32-bit months
+and days.
+
+**Canonical text.** Each value has one text only. The payload has ASCII digits
+and `-`. A `+` sign, `-0`, a leading zero, a space, a fraction, an exponent or
+an empty component is not canonical. The encoder writes only canonical text.
+The decoder accepts only canonical text. A decoded payload is thus encoded
+again with the same bytes.
+
+**Malformed payload.** The decoder raises an error, as for `RAW`. It does not
+return the string and does not return a partial value. The message is the same
+in each language:
+
+- `TD payload is not canonical 'months,days,microseconds': '<payload>'`
+- `TimeDelta <component> is out of the signed 64-bit range: <value>`
+
+#### Language values
+
+| Language | Value | Components |
+|----------|-------|------------|
+| Python | `genro_tytx.TimeDelta` | `int` |
+| JavaScript | `TimeDelta` | `BigInt` |
+| Rust | `genro_tytx::TimeDelta` | `i64` |
+
+The lookup uses the exact type, as for the other built-in types. The raw paths
+(`raw=True`, `json_dumps`) refuse the value: raw data has no suffix.
+
+**Python `datetime.timedelta`.** TYTX does not encode it: `to_tytx` raises
+`TypeError`. A `timedelta` has no months. It also normalizes its fields, so
+`timedelta(hours=24)` equals `timedelta(days=1)`. The caller must decide if a
+day is a calendar day:
+
+```python
+# Elapsed time only: 24 hours stay 24 hours.
+TimeDelta(microseconds=td // timedelta(microseconds=1))
+
+# The days of the timedelta become calendar days.
+TimeDelta(days=td.days, microseconds=td.seconds * 10**6 + td.microseconds)
+```
+
+The second form gives `0,0,86399999999` for
+`timedelta(days=1, microseconds=-1)`: the original signs are already lost. In
+the other direction, a value with months has no `timedelta`, and a `timedelta`
+has a limit of 999999999 days.
+
+**JavaScript.** See `js/TYTX-JS-SPEC.md` for the `Number` and
+`Temporal.Duration` limits.
+
+#### Compatibility
+
+- **Older readers.** A reader without `TD` returns the string `"1,0,0::TD"`
+  unchanged on JSON, XML, MessagePack and record streams (§2.5).
+- **Registered codes.** `TD` is now a built-in code. A package that registers
+  its own class under `TD` gets the error "already registered". It must use
+  another code.
+- **Literal strings.** A string that ends with `::TD` was not changed by older
+  readers. It is now decoded, or it is an error if the payload is malformed
+  (§9.2). To keep it as text on JSON, append `::T`: `"1,0,0::TD::T"` gives the
+  string `"1,0,0::TD"`. The XML encoder does this (§4.6). MessagePack does not
+  examine strings.
+- **Date, time and datetime.** `D`, `H` and `DHZ` do not change.
+
+#### Shared fixtures
+
+`test-cross-language/td_fixtures.json` holds the wire text, the MessagePack
+bytes and the error message of each case. The Python, JavaScript and Rust
+tests read the same file. The components are strings there, because a JSON
+number loses precision in JavaScript.
 
 ## 7. API Functions
 
@@ -730,6 +835,7 @@ Note: The body is valid JSON (parseable by standard parsers), but contains TYTX 
 
 | Version | Changes |
 |---------|---------|
+| 0.7.2 | `TD` Time Delta / Interval type with independent months, days and microseconds (§6.9) |
 | 0.7.1 | `RAW` bytes type (base64 on JSON/XML, native bin on MessagePack, §6.8). Registered types: code grammar (`[A-Z]+`), exact-type lookup with per-subclass codes, reserved `X` / `XS` / `BAG`, unknown-code and empty-payload rules (§2.5) |
 | 0.7.0 | Scalar values without `::JS` suffix; MessagePack simplified; XML attrs/value structure |
 | 0.6.x | Initial release with `::JS` for all typed outputs |

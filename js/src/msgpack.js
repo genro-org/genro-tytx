@@ -7,7 +7,7 @@
  * - Ext  1: Decimal  (payload: UTF-8 string, e.g. "100.50")
  * - Ext  2: date     (payload: ISO "YYYY-MM-DD")
  * - Ext  3: time     (payload: ISO "HH:MM:SS.mmm")
- * - Ext  4: registered custom type (payload: UTF-8 "SUFFIX:serialized",
+ * - Ext  4: TimeDelta and registered custom types (payload: UTF-8 "SUFFIX:serialized",
  *           split at the first ":"; unknown suffixes on the receiving side
  *           degrade to the string "serialized::SUFFIX", like the json path)
  */
@@ -17,6 +17,8 @@ import {
     createDecimal,
     isDecimal,
     getCustomTypeEntry,
+    getTypeEntry,
+    isTimeDelta,
     SUFFIX_TO_TYPE,
 } from './registry.js';
 import { msgpack } from './platform/dependencies.js';
@@ -117,11 +119,13 @@ function _buildCodec() {
         },
     });
 
-    // Ext 4: registered custom type ("SUFFIX:serialized", first-colon split)
+    // Ext 4: TimeDelta and registered custom types ("SUFFIX:serialized", first-colon split)
     codec.register({
         type: 4,
         encode: (v) => {
-            const entry = getCustomTypeEntry(v);
+            // Not getTypeEntry for every value: the codec also calls this for
+            // Uint8Array, which must stay a native bin.
+            const entry = isTimeDelta(v) ? getTypeEntry(v) : getCustomTypeEntry(v);
             if (entry !== null) {
                 const [suffix, serializer] = entry;
                 return enc.encode(`${suffix}:${serializer(v)}`);

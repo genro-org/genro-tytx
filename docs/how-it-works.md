@@ -25,6 +25,7 @@ The `::JS` suffix marks the entire payload as TYTX-encoded JSON.
 | `DHZ` | DateTime | `"2025-01-15T10:30:00.000Z::DHZ"` | `datetime(...)` | `Date` |
 | `H` | Time (Hour) | `"10:30:00::H"` | `time(10, 30, 0)` | `Date` (epoch date) |
 | `RAW` | Bytes | `"AAEC::RAW"` (base64) | `bytes` | `Uint8Array` |
+| `TD` | Time Delta / Interval | `"1,0,0::TD"` (months, days, microseconds) | `TimeDelta(1, 0, 0)` | `TimeDelta` |
 
 ### Decode-only Types (native to JSON, used in XML)
 
